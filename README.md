@@ -1,0 +1,125 @@
+# zoho-desk-cli
+
+A hand-crafted, fictional CLI used as the **stencil** for the [clify](https://github.com/codeyogi911/clify) scaffolder.
+
+`zoho-desk-cli` is structurally inspired by [google/agents-cli](https://github.com/google/agents-cli):
+
+- Hierarchical subcommands (`<resource> <action>`).
+- One file per resource under `commands/`.
+- Shared HTTP, auth, output, and config layers under `lib/`.
+- A first-class `login` command with `--status`.
+- Modular skills under `skills/<cli>-<role>/`.
+- Fully tested against an in-repo mock server — no network needed for `npm test`.
+
+The "Zoho Desk API" is fictional. The clify scaffolder copies this whole tree, mechanically renames `zoho-desk` / `ZOHO_DESK` / `Zoho Desk` to the target API's name, and an LLM substitutes the resource registry, knowledge files, and tests to match.
+
+## Install
+
+```
+git clone <this-repo>
+cd zoho-desk-cli
+npm install
+npm link               # exposes `zoho-desk-cli` on your PATH
+zoho-desk-cli --version
+```
+
+No npm dependencies — the install step exists only to register the bin via `npm link`. After that, `zoho-desk-cli --help` should print the resource list.
+
+## Authenticate
+
+The CLI accepts credentials from environment variables (preferred for CI / cloud agents) **or** a persistent config file.
+
+### Env vars (recommended)
+
+For static-bearer / api-key / basic schemes:
+
+```
+export ZOHO_DESK_API_KEY=<your-token>
+zoho-desk-cli items list
+```
+
+For the `oauth-refresh` scheme (the CLI mints a short-lived access token from the refresh creds, caches it, and re-mints on expiry):
+
+```
+export ZOHO_DESK_REFRESH_TOKEN=<your-refresh-token>
+export ZOHO_DESK_CLIENT_ID=<your-client-id>
+export ZOHO_DESK_CLIENT_SECRET=<your-client-secret>
+# Optional: skip on-disk cache (account-switching / ephemeral CI):
+# export ZOHO_DESK_NO_CACHE=1
+zoho-desk-cli items list
+```
+
+### Persistent config
+
+Static schemes:
+
+```
+zoho-desk-cli login --token <your-token>
+```
+
+OAuth-refresh:
+
+```
+zoho-desk-cli login \
+  --refresh-token <r> \
+  --client-id <id> \
+  --client-secret <s>
+```
+
+Either form persists to `~/.config/zoho-desk-cli/credentials.json` (mode 0600). Run `zoho-desk-cli login --status` to see which source is active.
+
+See [`.env.example`](./.env.example) for the full annotated env-var list.
+
+## Layout
+
+```
+zoho-desk-cli/
+├── bin/zoho-desk-cli.mjs          thin dispatcher
+├── lib/
+│   ├── api.mjs                   apiRequest + cursor pagination
+│   ├── auth.mjs                  pluggable auth (bearer | api-key-header | basic | none | oauth-refresh)
+│   ├── config.mjs                ~/.config/zoho-desk-cli/credentials.json
+│   ├── env.mjs                   .env loader
+│   ├── args.mjs                  splitGlobal, parseArgs adapters
+│   ├── help.mjs                  --help generators
+│   └── output.mjs                output, errorOut
+├── commands/
+│   ├── items.mjs                 list/get/create/update/delete (+ idempotency, if-match)
+│   ├── item-variants.mjs         sub-resource of items
+│   ├── orders.mjs                list/get/create/upload (multipart)
+│   └── login.mjs                 token + OAuth-refresh persistence + --status
+├── skills/                       modular, four files
+├── knowledge/                    business rules + patterns
+├── test/
+│   ├── _helpers.mjs              spawn-CLI helper
+│   ├── _mock-server.mjs          zero-dep HTTP mock
+│   ├── smoke.test.mjs            structural tests
+│   ├── integration.test.mjs      mock-driven CRUD + pagination + multipart
+│   └── auth.test.mjs             bearer + OAuth-refresh wiring + login --status
+├── .clify.json                   metadata read by the validator
+├── coverage.json                 every endpoint, included or dropped
+├── .env.example                  all auth env vars (static + OAuth)
+└── .github/workflows/test.yml    Node 20 + 22 CI
+```
+
+## Use
+
+```
+ZOHO_DESK_API_KEY=test zoho-desk-cli items list --all
+zoho-desk-cli items create --name Widget --sku W-001 --price 9.99 --idempotency-key "$(uuidgen)"
+zoho-desk-cli orders upload --id ord-1 --file ./receipt.pdf
+```
+
+`--dry-run` prints the request without sending. Auth headers are redacted by default; pass `--show-secrets` to disable redaction (debug only).
+
+## Test
+
+```
+npm test
+```
+
+Runs smoke (no network), integration (against `test/_mock-server.mjs`), and auth tests on the current Node version. CI runs the same on Node 20 and 22.
+
+## Why a fictional API
+
+Real APIs come with real quirks, real auth flows, and real onboarding requirements. A stencil tied to one real API would teach the scaffolder that API's idiosyncrasies as universal patterns. By staying fictional, this zoho-desk keeps the structural lessons (how resources are split into files, how auth is pluggable, how pagination is library-level) free of any API's specific shape.
