@@ -1,6 +1,6 @@
 ---
 name: zoho-desk-cli-workflow
-description: Drive end-to-end workflows on the Zoho Desk API via zoho-desk-cli. Use when the user asks to list/get/create/update/delete items, item-variants, or orders, attach files to orders, or chain multiple Zoho Desk operations together.
+description: Drive end-to-end workflows on the Zoho Desk REST API v1 via zoho-desk-cli — tickets, comments, threads, attachments, tags, time entries, contacts, accounts, agents, departments, organizations, articles, products, and search. Use whenever the user asks to list/get/create/update/delete any of these, send replies, log time, manage tags, fetch the help center, or chain Zoho Desk operations together.
 allowed-tools:
   - Bash
   - Read
@@ -9,46 +9,58 @@ allowed-tools:
 
 # zoho-desk-cli-workflow
 
-Wrap the (fictional) [Zoho Desk API](https://docs.zoho-desk.test/api/v1) via `zoho-desk-cli`. The Zoho Desk API is a generic items / item-variants / orders surface used as the clify scaffolder's stencil — it demonstrates the patterns every generated CLI inherits.
+Wrap the [Zoho Desk REST API v1](https://desk.zoho.com/DeskAPIDocument) via `zoho-desk-cli`. The CLI handles OAuth refresh, regional DC routing, and the `orgId` header so the caller can focus on business logic.
 
 **Before running any command, read every file in `knowledge/`.**
 
 ## Triggers
 
 - User says `/zoho-desk-cli` or `/zoho-desk`
-- User asks to manipulate `items`, `item-variants`, or `orders` on Zoho Desk
-- User asks to attach a file to an order
-- User asks the agent to demonstrate a pagination or idempotency workflow
+- User asks to manipulate Zoho Desk tickets, comments, threads, attachments, tags, time entries, contacts, accounts, agents, departments, organizations, articles, products, or run a Desk search
+- User asks to send a reply, log time on a ticket, or attach a file
+- User asks to fetch the help center / KB articles
 
 ## Setup
 
-The CLI needs an API token. Either:
+The CLI needs OAuth credentials. Either:
 
-- Set `ZOHO_DESK_API_KEY` in the environment, or
-- Run `zoho-desk-cli login --token <value>` to persist it at `~/.config/zoho-desk-cli/credentials.json`.
+- Set in env: `ZOHO_DESK_CLIENT_ID`, `ZOHO_DESK_CLIENT_SECRET`, `ZOHO_DESK_REFRESH_TOKEN`, `ZOHO_DESK_DC`, `ZOHO_DESK_ORG_ID`. The CLI mints an access token on demand and caches it.
+- Or run `zoho-desk-cli login --refresh-token <r> --client-id <id> --client-secret <s>` to persist OAuth creds at `~/.config/zoho-desk-cli/credentials.json`.
 
-Check status with `zoho-desk-cli login --status --json`.
+Check status: `zoho-desk-cli login --status --json`.
 
-For tests, point at a mock server with `ZOHO_DESK_BASE_URL=http://127.0.0.1:<port>`.
+For tests: `ZOHO_DESK_BASE_URL=http://127.0.0.1:<port>` (bypasses DC routing).
 
 ## Quick reference
 
 | Resource | Actions | Notes |
 |---|---|---|
-| `items` | list, get, create, update, delete | Cursor pagination on list (`--all`); `--idempotency-key` on create; `--if-match` on update |
-| `item-variants` | list, create | Sub-resource of items; pass parent via `--itemId` |
-| `orders` | list, get, create, upload | `--idempotency-key` on create; multipart upload via `--file` on upload |
+| `tickets` | list, get, create, update, list-archived, associated-tickets, history, metrics, mark-read, mark-unread, mark-spam, close-many, suggest-articles | Offset pagination via `--all` |
+| `ticket-comments` | list, get, create, update, delete | **Pass `--contentType plainText` for multi-line notes** (default html collapses newlines) |
+| `ticket-threads` | list, get, get-content, latest, create-reply, create-draft | `create-reply` calls `/sendReply`; `create-draft` calls `/draftReply` |
+| `ticket-attachments` | list, upload, delete | Multipart upload via `--file` |
+| `ticket-tags` | list-organization-tags, associate, dissociate | **Use these — the documented `/tickets/{id}/tags` returns 405 on India DC** |
+| `ticket-time-entries` | list, get, create, update, delete | |
+| `contacts` | list, get, create, update, delete, search | |
+| `accounts` | list, get, create, update, delete | |
+| `agents` | list, get | Read-only |
+| `departments` | list, get | Read-only |
+| `organizations` | list, get, update | `list` is the ONLY endpoint that doesn't need the `orgId` header |
+| `articles` | list, get, create, update, delete | KB articles |
+| `products` | list, get | |
+| `search` | search | Cross-module |
 
-The login command is dispatched separately: `zoho-desk-cli login [--token <t>] [--status]`.
+The login command is dispatched separately: `zoho-desk-cli login [--token <t>] [--refresh-token <r> --client-id <i> --client-secret <s>] [--status]`.
 
 Use `zoho-desk-cli <resource> <action> --help` for per-action flags.
 
 ## Global flags
 
 - `--json` — force JSON output (auto when piped)
-- `--dry-run` — print request without sending
+- `--dry-run` — print request without sending (auth headers redacted)
+- `--show-secrets` — disable redaction in dry-run (debug only)
 - `--verbose` — print response status & headers to stderr
-- `--all` — auto-paginate list actions (cursor)
+- `--all` — auto-paginate list actions (offset)
 - `--version`, `-v`
 - `--help`, `-h`
 
@@ -58,28 +70,51 @@ Read every file in `knowledge/` before issuing commands. Knowledge files capture
 
 ## Common workflows
 
-### 1. Create an item with safe retries
+### 1. Daily ticket triage
 
 ```
-zoho-desk-cli items create \
-  --name "Widget" --sku "W-001" --price "19.99" \
-  --idempotency-key "$(uuidgen)"
+zoho-desk-cli tickets list --status Open --include contacts,assignee --limit 50 --json | jq '.data[] | {id, ticketNumber, subject, contact: .contact.email}'
 ```
 
-If the request fails with a network error, repeating the same command with the same idempotency key is safe — the server returns the original response.
-
-### 2. Walk a paginated list
+### 2. Reply to a ticket
 
 ```
-zoho-desk-cli items list --all --json | jq '. | length'
+zoho-desk-cli ticket-threads create-reply --ticketId 123456789 \
+  --fromEmailAddress "support@fixcoffee.in" \
+  --to "customer@example.com" \
+  --content "<p>Thanks — we've issued the refund.</p>"
 ```
 
-The CLI iterates `nextCursor` until the server returns `null`.
-
-### 3. Attach a receipt to an order
+### 3. Add an internal note (keep newlines)
 
 ```
-zoho-desk-cli orders upload --id ord-42 --file ./receipt.pdf
+zoho-desk-cli ticket-comments create --ticketId 123456789 \
+  --content "Spoke to courier — package was delivered yesterday.\nWill follow up tomorrow." \
+  --contentType plainText \
+  --visibility internal
 ```
 
-The CLI sends `multipart/form-data` with a single `file` part.
+### 4. Tag a ticket (India DC works only via associateTag)
+
+```
+zoho-desk-cli ticket-tags associate --id 123456789 --tags "Refund,B2B"
+```
+
+### 5. Attach a packing slip
+
+```
+zoho-desk-cli ticket-attachments upload --ticketId 123456789 --file ./packing-slip.pdf
+```
+
+### 6. Walk all archived tickets
+
+```
+zoho-desk-cli tickets list-archived --all --json > archived.json
+```
+
+### 7. Discover the org id
+
+```
+zoho-desk-cli organizations list --json | jq '.data[].id'
+# Then export ZOHO_DESK_ORG_ID=<that-value>
+```

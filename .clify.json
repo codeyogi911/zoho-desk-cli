@@ -1,30 +1,62 @@
 {
   "apiName": "zoho-desk",
-  "docsUrl": "https://docs.zoho-desk.test/api/v1",
-  "crawledUrls": ["https://docs.zoho-desk.test/api/v1"],
-  "contentHash": "sha256:zoho-desk-static-not-from-live-fetch",
-  "generatedAt": "2026-04-26T00:00:00Z",
-  "clifyVersion": "0.4.0",
+  "docsUrl": "https://desk.zoho.com/DeskAPIDocument",
+  "crawledUrls": [
+    "https://desk.zoho.com/DeskAPIDocument",
+    "https://desk.zoho.com/DeskAPIDocument#OAuth",
+    "https://desk.zoho.com/DeskAPIDocument#Tickets",
+    "https://desk.zoho.com/DeskAPIDocument#Threads",
+    "https://desk.zoho.com/DeskAPIDocument#Comments",
+    "https://desk.zoho.com/DeskAPIDocument#Attachments",
+    "https://desk.zoho.com/DeskAPIDocument#TimeEntries",
+    "https://desk.zoho.com/DeskAPIDocument#Contacts",
+    "https://desk.zoho.com/DeskAPIDocument#Accounts",
+    "https://desk.zoho.com/DeskAPIDocument#Agents",
+    "https://desk.zoho.com/DeskAPIDocument#Departments",
+    "https://desk.zoho.com/DeskAPIDocument#Organizations",
+    "https://desk.zoho.com/DeskAPIDocument#Articles",
+    "https://desk.zoho.com/DeskAPIDocument#Products",
+    "https://desk.zoho.com/DeskAPIDocument#Search",
+    "https://desk.zoho.com/DeskAPIDocument#Tags"
+  ],
+  "contentHash": "sha256:zoho-desk-2026-04-28-from-docs-crawl",
+  "generatedAt": "2026-04-28T00:00:00Z",
+  "clifyVersion": "0.5.0",
   "nodeMinVersion": "20",
   "auth": {
     "envVar": "ZOHO_DESK_API_KEY",
-    "scheme": "bearer",
-    "validationCommand": "items list"
+    "scheme": "oauth-refresh",
+    "tokenUrl": "https://accounts.zoho.com/oauth/v2/token",
+    "refreshEnvVar": "ZOHO_DESK_REFRESH_TOKEN",
+    "clientIdEnvVar": "ZOHO_DESK_CLIENT_ID",
+    "clientSecretEnvVar": "ZOHO_DESK_CLIENT_SECRET",
+    "validationCommand": "organizations list"
   },
-  "defaults": [],
+  "defaults": [
+    {
+      "name": "ZOHO_DESK_DC",
+      "description": "Datacenter routing — com | eu | in | com.au | jp | ca | com.cn | sa",
+      "default": "com"
+    },
+    {
+      "name": "ZOHO_DESK_ORG_ID",
+      "description": "Auto-injected as the orgId header on every request except /organizations",
+      "default": null
+    }
+  ],
   "nuances": {
-    "pagination": "cursor",
+    "pagination": "offset",
     "rateLimits": true,
-    "authScopes": false,
+    "authScopes": true,
     "deprecated": [],
-    "idempotency": ["items.create", "orders.create"],
-    "multiPart": ["orders.upload"],
-    "conditional": ["items.update"],
-    "businessRules": 1
+    "idempotency": [],
+    "multiPart": ["ticket-attachments.upload"],
+    "conditional": [],
+    "businessRules": 4
   },
   "coverage": {
-    "totalParsed": 11,
-    "totalIncluded": 11,
+    "totalParsed": 61,
+    "totalIncluded": 61,
     "totalDropped": 0
   }
 }

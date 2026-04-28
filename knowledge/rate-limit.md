@@ -1,7 +1,7 @@
 ---
 type: pattern
 source: docs
-extracted: 2026-04-26
+extracted: 2026-04-28
 confidence: high
 ---
 

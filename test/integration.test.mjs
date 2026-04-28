@@ -1,6 +1,8 @@
 // Integration tests against the bundled mock server. Exercises the full
-// HTTP path: cursor pagination across two pages, idempotency-key headers,
-// multipart upload, and the structured error map.
+// HTTP path: offset pagination across two pages, multipart upload, the
+// orgId header injection, and the structured error map. Auth here is the
+// pre-minted access token via ZOHO_DESK_API_KEY (the OAuth-refresh path
+// is exercised in test/auth.test.mjs).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
@@ -9,145 +11,155 @@ import { join } from "node:path";
 import { mockApi } from "./_mock-server.mjs";
 import { run, runJson } from "./_helpers.mjs";
 
-const ENV = { ZOHO_DESK_API_KEY: "test-token" };
+const ENV = { ZOHO_DESK_API_KEY: "test-token", ZOHO_DESK_ORG_ID: "org-1" };
 
 async function withMock(routes, fn) {
   const server = await mockApi(routes);
   try { await fn(server); } finally { await server.close(); }
 }
 
-// ---------- items resource ----------
+// ---------- tickets resource ----------
 
-test("items list returns array", async () => {
+test("tickets list returns data array", async () => {
   await withMock({
-    "GET /items": { status: 200, body: { items: [{ id: "1" }, { id: "2" }], nextCursor: null } },
+    "GET /tickets": { status: 200, body: { data: [{ id: "1" }, { id: "2" }] } },
   }, async (server) => {
-    const r = await runJson(["items", "list"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+    const r = await runJson(["tickets", "list"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
     assert.equal(r.exitCode, 0, r.stderr);
-    assert.equal(r.json.items.length, 2);
+    assert.equal(r.json.data.length, 2);
     assert.equal(server.requests[0].method, "GET");
-    assert.equal(server.requests[0].path, "/items");
+    assert.equal(server.requests[0].path, "/tickets");
   });
 });
 
-test("items list --all walks cursor pages and concatenates", async () => {
+test("tickets list --all walks offset pages and concatenates", async () => {
   await withMock({
-    "GET /items": (req) => {
-      const cursor = req.query.cursor;
-      if (!cursor) return { status: 200, body: { items: [{ id: "1" }, { id: "2" }], nextCursor: "page-2" } };
-      if (cursor === "page-2") return { status: 200, body: { items: [{ id: "3" }], nextCursor: null } };
-      return { status: 400, body: { message: "unknown cursor" } };
+    "GET /tickets": (req) => {
+      const from = Number(req.query.from || 0);
+      const limit = Number(req.query.limit || 100);
+      // Page 1: 100 items at from=0; page 2: 25 items at from=100. Stop on short page.
+      if (from === 0 && limit === 100) return { status: 200, body: { data: Array.from({ length: 100 }, (_, i) => ({ id: String(i + 1) })) } };
+      if (from === 100 && limit === 100) return { status: 200, body: { data: Array.from({ length: 25 }, (_, i) => ({ id: String(i + 101) })) } };
+      return { status: 400, body: { message: "unexpected page" } };
     },
   }, async (server) => {
-    const r = await runJson(["items", "list", "--all"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+    const r = await runJson(["tickets", "list", "--all"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
     assert.equal(r.exitCode, 0, r.stderr);
-    assert.equal(r.json.length, 3);
-    assert.deepEqual(r.json.map((i) => i.id), ["1", "2", "3"]);
+    assert.equal(r.json.length, 125);
     assert.equal(server.requests.length, 2);
-    assert.equal(server.requests[1].query.cursor, "page-2");
+    assert.equal(server.requests[1].query.from, "100");
   });
 });
 
-test("items get interpolates id into path", async () => {
+test("tickets get interpolates id into path", async () => {
   await withMock({
-    "GET /items/:id": (_req, params) => ({ status: 200, body: { id: params.id, name: "Widget" } }),
+    "GET /tickets/:id": (_req, params) => ({ status: 200, body: { id: params.id, subject: "Where is my order?" } }),
   }, async (server) => {
-    const r = await runJson(["items", "get", "--id", "42"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+    const r = await runJson(["tickets", "get", "--id", "42"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
     assert.equal(r.exitCode, 0, r.stderr);
     assert.equal(r.json.id, "42");
-    assert.equal(server.requests[0].path, "/items/42");
+    assert.equal(server.requests[0].path, "/tickets/42");
   });
 });
 
-test("items create sends body and idempotency-key header", async () => {
+test("tickets create sends body and orgId header", async () => {
   await withMock({
-    "POST /items": (req) => ({ status: 201, body: { id: "new", ...req.body } }),
+    "POST /tickets": (req) => ({ status: 201, body: { id: "new", ...req.body } }),
   }, async (server) => {
     const r = await runJson(
-      ["items", "create", "--name", "Widget", "--sku", "W-001", "--price", "9.99", "--idempotency-key", "abc-123"],
+      ["tickets", "create", "--subject", "Help", "--departmentId", "dep-1", "--contactId", "c-1"],
       { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } }
     );
     assert.equal(r.exitCode, 0, r.stderr);
     assert.equal(r.json.id, "new");
-    assert.equal(r.json.name, "Widget");
-    assert.equal(server.requests[0].headers["idempotency-key"], "abc-123");
-    assert.deepEqual(server.requests[0].body, { name: "Widget", sku: "W-001", price: "9.99" });
+    assert.equal(server.requests[0].headers.orgid, "org-1");
+    assert.deepEqual(server.requests[0].body, { subject: "Help", departmentId: "dep-1", contactId: "c-1" });
   });
 });
 
-test("items update sends if-match header for optimistic concurrency", async () => {
+test("tickets update sends PATCH with body", async () => {
   await withMock({
-    "PATCH /items/:id": (req, params) => ({ status: 200, body: { id: params.id, ...req.body } }),
+    "PATCH /tickets/:id": (req, params) => ({ status: 200, body: { id: params.id, ...req.body } }),
   }, async (server) => {
     const r = await runJson(
-      ["items", "update", "--id", "7", "--name", "Updated", "--if-match", "etag-xyz"],
+      ["tickets", "update", "--id", "7", "--status", "Closed"],
       { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } }
     );
     assert.equal(r.exitCode, 0, r.stderr);
-    assert.equal(server.requests[0].headers["if-match"], "etag-xyz");
-    assert.equal(server.requests[0].body.name, "Updated");
+    assert.equal(server.requests[0].body.status, "Closed");
   });
 });
 
-test("items delete returns null body", async () => {
+test("tickets mark-read POSTs to /tickets/:id/markAsRead", async () => {
   await withMock({
-    "DELETE /items/:id": { status: 200, body: {} },
+    "POST /tickets/:id/markAsRead": (_req, params) => ({ status: 200, body: { id: params.id, isRead: true } }),
   }, async (server) => {
-    const r = await runJson(["items", "delete", "--id", "9"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+    const r = await runJson(["tickets", "mark-read", "--id", "42"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
     assert.equal(r.exitCode, 0, r.stderr);
-    assert.equal(server.requests[0].method, "DELETE");
-    assert.equal(server.requests[0].path, "/items/9");
+    assert.equal(server.requests[0].path, "/tickets/42/markAsRead");
   });
 });
 
-// ---------- item-variants sub-resource ----------
-
-test("item-variants list interpolates parent id", async () => {
+test("tickets close-many sends ids array in body", async () => {
   await withMock({
-    "GET /items/:itemId/variants": (_req, params) => ({ status: 200, body: { items: [{ id: "v1", parent: params.itemId }], nextCursor: null } }),
+    "POST /tickets/closeMany": (req) => ({ status: 200, body: { received: req.body } }),
   }, async (server) => {
-    const r = await runJson(["item-variants", "list", "--itemId", "100"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+    const r = await runJson(["tickets", "close-many", "--ids", "a,b,c"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
     assert.equal(r.exitCode, 0, r.stderr);
-    assert.equal(server.requests[0].path, "/items/100/variants");
-    assert.equal(r.json.items[0].parent, "100");
+    assert.deepEqual(server.requests[0].body, { ids: ["a", "b", "c"] });
   });
 });
 
-test("item-variants create sends body without itemId in payload", async () => {
+// ---------- ticket-comments sub-resource ----------
+
+test("ticket-comments list interpolates parent ticketId", async () => {
   await withMock({
-    "POST /items/:itemId/variants": (req, params) => ({ status: 201, body: { id: "v2", ...req.body, parent: params.itemId } }),
+    "GET /tickets/:ticketId/comments": (_req, params) => ({ status: 200, body: { data: [{ id: "c1", parent: params.ticketId }] } }),
+  }, async (server) => {
+    const r = await runJson(["ticket-comments", "list", "--ticketId", "100"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+    assert.equal(r.exitCode, 0, r.stderr);
+    assert.equal(server.requests[0].path, "/tickets/100/comments");
+  });
+});
+
+test("ticket-comments create sends content + contentType in body, no ticketId", async () => {
+  await withMock({
+    "POST /tickets/:ticketId/comments": (req, params) => ({ status: 201, body: { id: "c2", ...req.body, parent: params.ticketId }}),
   }, async (server) => {
     const r = await runJson(
-      ["item-variants", "create", "--itemId", "100", "--sku", "W-001-S", "--size", "S", "--color", "red"],
+      ["ticket-comments", "create", "--ticketId", "100", "--content", "note", "--contentType", "plainText", "--visibility", "internal"],
       { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } }
     );
     assert.equal(r.exitCode, 0, r.stderr);
-    assert.deepEqual(server.requests[0].body, { sku: "W-001-S", size: "S", color: "red" });
-    assert.equal(server.requests[0].path, "/items/100/variants");
+    assert.deepEqual(server.requests[0].body, { content: "note", contentType: "plainText", visibility: "internal" });
+    assert.equal(server.requests[0].path, "/tickets/100/comments");
   });
 });
 
-// ---------- orders + multipart ----------
+// ---------- ticket-tags sub-resource ----------
 
-test("orders list filters by status query", async () => {
+test("ticket-tags associate posts {tags:[...]} to /associateTag", async () => {
   await withMock({
-    "GET /orders": (req) => ({ status: 200, body: { items: [{ id: "o1", status: req.query.status }], nextCursor: null } }),
+    "POST /tickets/:id/associateTag": (req, params) => ({ status: 200, body: { id: params.id, tags: req.body.tags } }),
   }, async (server) => {
-    const r = await runJson(["orders", "list", "--status", "pending"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+    const r = await runJson(["ticket-tags", "associate", "--id", "42", "--tags", "Refund,B2B"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
     assert.equal(r.exitCode, 0, r.stderr);
-    assert.equal(server.requests[0].query.status, "pending");
+    assert.deepEqual(server.requests[0].body, { tags: ["Refund", "B2B"] });
+    assert.equal(server.requests[0].path, "/tickets/42/associateTag");
   });
 });
 
-test("orders upload posts multipart/form-data with --file", async () => {
+// ---------- ticket-attachments + multipart ----------
+
+test("ticket-attachments upload posts multipart/form-data with --file", async () => {
   const tmp = mkdtempSync(join(tmpdir(), "zoho-desk-mp-"));
-  const filePath = join(tmp, "receipt.txt");
-  writeFileSync(filePath, "RECEIPT");
+  const filePath = join(tmp, "packing-slip.txt");
+  writeFileSync(filePath, "PACKING SLIP");
   try {
     await withMock({
-      "POST /orders/:id/upload": (req, params) => ({ status: 200, body: { id: params.id, contentType: req.headers["content-type"], rawLen: req.raw.length } }),
+      "POST /tickets/:ticketId/attachments": (req, params) => ({ status: 200, body: { id: params.ticketId, contentType: req.headers["content-type"], rawLen: req.raw.length } }),
     }, async (server) => {
-      const r = await runJson(["orders", "upload", "--id", "ord-1", "--file", filePath], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+      const r = await runJson(["ticket-attachments", "upload", "--ticketId", "42", "--file", filePath], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
       assert.equal(r.exitCode, 0, r.stderr);
       assert.match(r.json.contentType, /multipart\/form-data/);
       assert.ok(r.json.rawLen > 0, "raw multipart body should be non-empty");
@@ -155,11 +167,35 @@ test("orders upload posts multipart/form-data with --file", async () => {
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 });
 
+// ---------- contacts ----------
+
+test("contacts get interpolates id", async () => {
+  await withMock({
+    "GET /contacts/:id": (_req, params) => ({ status: 200, body: { id: params.id, email: "x@y.z" } }),
+  }, async (server) => {
+    const r = await runJson(["contacts", "get", "--id", "c-9"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+    assert.equal(r.exitCode, 0, r.stderr);
+    assert.equal(server.requests[0].path, "/contacts/c-9");
+  });
+});
+
+// ---------- organizations: orgId header NOT required ----------
+
+test("organizations list still sends orgId header (we send it everywhere; harmless on /organizations)", async () => {
+  await withMock({
+    "GET /organizations": { status: 200, body: { data: [{ id: "org-9" }] } },
+  }, async (server) => {
+    const r = await runJson(["organizations", "list"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+    assert.equal(r.exitCode, 0, r.stderr);
+    assert.equal(server.requests[0].headers.orgid, "org-1");
+  });
+});
+
 // ---------- error paths ----------
 
 test("404 → not_found", async () => {
-  await withMock({ "GET /items/:id": { status: 404, body: { message: "nope" } } }, async (server) => {
-    const r = await runJson(["items", "get", "--id", "999"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+  await withMock({ "GET /tickets/:id": { status: 404, body: { message: "nope" } } }, async (server) => {
+    const r = await runJson(["tickets", "get", "--id", "999"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
     assert.equal(r.exitCode, 1);
     assert.equal(r.errJson.code, "not_found");
     assert.equal(r.errJson.retryable, false);
@@ -167,8 +203,8 @@ test("404 → not_found", async () => {
 });
 
 test("422 → validation_error with details", async () => {
-  await withMock({ "POST /items": { status: 422, body: { message: "bad", errors: ["name required"] } } }, async (server) => {
-    const r = await runJson(["items", "create", "--name", ""], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+  await withMock({ "POST /tickets": { status: 422, body: { message: "bad", errors: ["subject required"] } } }, async (server) => {
+    const r = await runJson(["tickets", "create", "--subject", ""], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
     assert.equal(r.exitCode, 1);
     assert.equal(r.errJson.code, "validation_error");
     assert.ok(r.errJson.details);
@@ -176,8 +212,8 @@ test("422 → validation_error with details", async () => {
 });
 
 test("429 with Retry-After → rate_limited + retryAfter", async () => {
-  await withMock({ "GET /items": { status: 429, headers: { "retry-after": "30" }, body: { message: "slow down" } } }, async (server) => {
-    const r = await runJson(["items", "list"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+  await withMock({ "GET /tickets": { status: 429, headers: { "retry-after": "30" }, body: { message: "slow down" } } }, async (server) => {
+    const r = await runJson(["tickets", "list"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
     assert.equal(r.exitCode, 1);
     assert.equal(r.errJson.code, "rate_limited");
     assert.equal(r.errJson.retryable, true);
@@ -186,8 +222,8 @@ test("429 with Retry-After → rate_limited + retryAfter", async () => {
 });
 
 test("500 → server_error retryable", async () => {
-  await withMock({ "GET /items": { status: 500, body: { message: "boom" } } }, async (server) => {
-    const r = await runJson(["items", "list"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+  await withMock({ "GET /tickets": { status: 500, body: { message: "boom" } } }, async (server) => {
+    const r = await runJson(["tickets", "list"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
     assert.equal(r.exitCode, 1);
     assert.equal(r.errJson.code, "server_error");
     assert.equal(r.errJson.retryable, true);
@@ -198,24 +234,30 @@ test("network down → network_error", async () => {
   const server = await mockApi({});
   const url = server.url;
   await server.close();
-  const r = await runJson(["items", "list"], { env: { ...ENV, ZOHO_DESK_BASE_URL: url } });
+  const r = await runJson(["tickets", "list"], { env: { ...ENV, ZOHO_DESK_BASE_URL: url } });
   assert.equal(r.exitCode, 1);
   assert.equal(r.errJson.code, "network_error");
   assert.equal(r.errJson.retryable, true);
 });
 
 test("BASE_URL override is honored", async () => {
-  await withMock({ "GET /items": { status: 200, body: { items: [], nextCursor: null } } }, async (server) => {
-    const r = await runJson(["items", "list"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+  await withMock({ "GET /tickets": { status: 200, body: { data: [] } } }, async (server) => {
+    const r = await runJson(["tickets", "list"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
     assert.equal(r.exitCode, 0);
     assert.equal(server.requests.length, 1);
   });
 });
 
 test("user-agent header is sent", async () => {
-  await withMock({ "GET /items": { status: 200, body: { items: [], nextCursor: null } } }, async (server) => {
-    await runJson(["items", "list"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+  await withMock({ "GET /tickets": { status: 200, body: { data: [] } } }, async (server) => {
+    await runJson(["tickets", "list"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
     assert.match(server.requests[0].headers["user-agent"], /zoho-desk-cli\//);
   });
 });
 
+test("Authorization: Zoho-oauthtoken wire prefix is used (not Bearer)", async () => {
+  await withMock({ "GET /tickets": { status: 200, body: { data: [] } } }, async (server) => {
+    await runJson(["tickets", "list"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+    assert.equal(server.requests[0].headers.authorization, "Zoho-oauthtoken test-token");
+  });
+});

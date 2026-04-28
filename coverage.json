@@ -1,19 +1,82 @@
 {
-  "parsedAt": "2026-04-26T00:00:00Z",
-  "totalParsed": 11,
-  "totalIncluded": 11,
+  "parsedAt": "2026-04-28T00:00:00Z",
+  "totalParsed": 61,
+  "totalIncluded": 61,
   "totalDropped": 0,
   "endpoints": [
-    { "method": "GET",    "path": "/items",                     "resource": "items",          "action": "list",   "included": true },
-    { "method": "GET",    "path": "/items/:id",                 "resource": "items",          "action": "get",    "included": true },
-    { "method": "POST",   "path": "/items",                     "resource": "items",          "action": "create", "included": true },
-    { "method": "PATCH",  "path": "/items/:id",                 "resource": "items",          "action": "update", "included": true },
-    { "method": "DELETE", "path": "/items/:id",                 "resource": "items",          "action": "delete", "included": true },
-    { "method": "GET",    "path": "/items/:itemId/variants",    "resource": "item-variants",  "action": "list",   "included": true },
-    { "method": "POST",   "path": "/items/:itemId/variants",    "resource": "item-variants",  "action": "create", "included": true },
-    { "method": "GET",    "path": "/orders",                    "resource": "orders",         "action": "list",   "included": true },
-    { "method": "GET",    "path": "/orders/:id",                "resource": "orders",         "action": "get",    "included": true },
-    { "method": "POST",   "path": "/orders",                    "resource": "orders",         "action": "create", "included": true },
-    { "method": "POST",   "path": "/orders/:id/upload",         "resource": "orders",         "action": "upload", "included": true }
+    { "method": "GET",    "path": "/tickets",                              "resource": "tickets",              "action": "list",                       "included": true },
+    { "method": "GET",    "path": "/tickets/:id",                          "resource": "tickets",              "action": "get",                        "included": true },
+    { "method": "POST",   "path": "/tickets",                              "resource": "tickets",              "action": "create",                     "included": true },
+    { "method": "PATCH",  "path": "/tickets/:id",                          "resource": "tickets",              "action": "update",                     "included": true },
+    { "method": "GET",    "path": "/tickets/archived",                     "resource": "tickets",              "action": "list-archived",              "included": true },
+    { "method": "GET",    "path": "/tickets/:id/associatedTickets",        "resource": "tickets",              "action": "associated-tickets",         "included": true },
+    { "method": "GET",    "path": "/tickets/:id/history",                  "resource": "tickets",              "action": "history",                    "included": true },
+    { "method": "GET",    "path": "/tickets/:id/metrics",                  "resource": "tickets",              "action": "metrics",                    "included": true },
+    { "method": "POST",   "path": "/tickets/:id/markAsRead",               "resource": "tickets",              "action": "mark-read",                  "included": true },
+    { "method": "POST",   "path": "/tickets/:id/markAsUnread",             "resource": "tickets",              "action": "mark-unread",                "included": true },
+    { "method": "POST",   "path": "/tickets/:id/markAsSpam",               "resource": "tickets",              "action": "mark-spam",                  "included": true },
+    { "method": "POST",   "path": "/tickets/closeMany",                    "resource": "tickets",              "action": "close-many",                 "included": true },
+    { "method": "POST",   "path": "/tickets/:id/suggestArticles",          "resource": "tickets",              "action": "suggest-articles",           "included": true },
+
+    { "method": "GET",    "path": "/tickets/:ticketId/comments",           "resource": "ticket-comments",      "action": "list",                       "included": true },
+    { "method": "GET",    "path": "/tickets/:ticketId/comments/:id",       "resource": "ticket-comments",      "action": "get",                        "included": true },
+    { "method": "POST",   "path": "/tickets/:ticketId/comments",           "resource": "ticket-comments",      "action": "create",                     "included": true },
+    { "method": "PATCH",  "path": "/tickets/:ticketId/comments/:id",       "resource": "ticket-comments",      "action": "update",                     "included": true },
+    { "method": "DELETE", "path": "/tickets/:ticketId/comments/:id",       "resource": "ticket-comments",      "action": "delete",                     "included": true },
+
+    { "method": "GET",    "path": "/tickets/:ticketId/threads",            "resource": "ticket-threads",       "action": "list",                       "included": true },
+    { "method": "GET",    "path": "/tickets/:ticketId/threads/:id",        "resource": "ticket-threads",       "action": "get",                        "included": true },
+    { "method": "GET",    "path": "/tickets/:ticketId/threads/:id/content","resource": "ticket-threads",       "action": "get-content",                "included": true },
+    { "method": "GET",    "path": "/tickets/:ticketId/latestThread",       "resource": "ticket-threads",       "action": "latest",                     "included": true },
+    { "method": "POST",   "path": "/tickets/:ticketId/sendReply",          "resource": "ticket-threads",       "action": "create-reply",               "included": true },
+    { "method": "POST",   "path": "/tickets/:ticketId/draftReply",         "resource": "ticket-threads",       "action": "create-draft",               "included": true },
+
+    { "method": "GET",    "path": "/tickets/:ticketId/attachments",        "resource": "ticket-attachments",   "action": "list",                       "included": true },
+    { "method": "POST",   "path": "/tickets/:ticketId/attachments",        "resource": "ticket-attachments",   "action": "upload",                     "included": true },
+    { "method": "DELETE", "path": "/tickets/:ticketId/attachments/:id",    "resource": "ticket-attachments",   "action": "delete",                     "included": true },
+
+    { "method": "GET",    "path": "/ticketTags",                           "resource": "ticket-tags",          "action": "list-organization-tags",     "included": true },
+    { "method": "POST",   "path": "/tickets/:id/associateTag",             "resource": "ticket-tags",          "action": "associate",                  "included": true },
+    { "method": "POST",   "path": "/tickets/:id/dissociateTag",            "resource": "ticket-tags",          "action": "dissociate",                 "included": true },
+
+    { "method": "GET",    "path": "/tickets/:ticketId/timeEntry",          "resource": "ticket-time-entries",  "action": "list",                       "included": true },
+    { "method": "GET",    "path": "/tickets/:ticketId/timeEntry/:id",      "resource": "ticket-time-entries",  "action": "get",                        "included": true },
+    { "method": "POST",   "path": "/tickets/:ticketId/timeEntry",          "resource": "ticket-time-entries",  "action": "create",                     "included": true },
+    { "method": "PATCH",  "path": "/tickets/:ticketId/timeEntry/:id",      "resource": "ticket-time-entries",  "action": "update",                     "included": true },
+    { "method": "DELETE", "path": "/tickets/:ticketId/timeEntry/:id",      "resource": "ticket-time-entries",  "action": "delete",                     "included": true },
+
+    { "method": "GET",    "path": "/contacts",                             "resource": "contacts",             "action": "list",                       "included": true },
+    { "method": "GET",    "path": "/contacts/:id",                         "resource": "contacts",             "action": "get",                        "included": true },
+    { "method": "POST",   "path": "/contacts",                             "resource": "contacts",             "action": "create",                     "included": true },
+    { "method": "PATCH",  "path": "/contacts/:id",                         "resource": "contacts",             "action": "update",                     "included": true },
+    { "method": "DELETE", "path": "/contacts/:id",                         "resource": "contacts",             "action": "delete",                     "included": true },
+    { "method": "GET",    "path": "/contacts/search",                      "resource": "contacts",             "action": "search",                     "included": true },
+
+    { "method": "GET",    "path": "/accounts",                             "resource": "accounts",             "action": "list",                       "included": true },
+    { "method": "GET",    "path": "/accounts/:id",                         "resource": "accounts",             "action": "get",                        "included": true },
+    { "method": "POST",   "path": "/accounts",                             "resource": "accounts",             "action": "create",                     "included": true },
+    { "method": "PATCH",  "path": "/accounts/:id",                         "resource": "accounts",             "action": "update",                     "included": true },
+    { "method": "DELETE", "path": "/accounts/:id",                         "resource": "accounts",             "action": "delete",                     "included": true },
+
+    { "method": "GET",    "path": "/agents",                               "resource": "agents",               "action": "list",                       "included": true },
+    { "method": "GET",    "path": "/agents/:id",                           "resource": "agents",               "action": "get",                        "included": true },
+
+    { "method": "GET",    "path": "/departments",                          "resource": "departments",          "action": "list",                       "included": true },
+    { "method": "GET",    "path": "/departments/:id",                      "resource": "departments",          "action": "get",                        "included": true },
+
+    { "method": "GET",    "path": "/organizations",                        "resource": "organizations",        "action": "list",                       "included": true },
+    { "method": "GET",    "path": "/organizations/:id",                    "resource": "organizations",        "action": "get",                        "included": true },
+    { "method": "PATCH",  "path": "/organizations/:id",                    "resource": "organizations",        "action": "update",                     "included": true },
+
+    { "method": "GET",    "path": "/articles",                             "resource": "articles",             "action": "list",                       "included": true },
+    { "method": "GET",    "path": "/articles/:id",                         "resource": "articles",             "action": "get",                        "included": true },
+    { "method": "POST",   "path": "/articles",                             "resource": "articles",             "action": "create",                     "included": true },
+    { "method": "PATCH",  "path": "/articles/:id",                         "resource": "articles",             "action": "update",                     "included": true },
+    { "method": "DELETE", "path": "/articles/:id",                         "resource": "articles",             "action": "delete",                     "included": true },
+
+    { "method": "GET",    "path": "/products",                             "resource": "products",             "action": "list",                       "included": true },
+    { "method": "GET",    "path": "/products/:id",                         "resource": "products",             "action": "get",                        "included": true },
+
+    { "method": "GET",    "path": "/search",                               "resource": "search",               "action": "search",                     "included": true }
   ]
 }

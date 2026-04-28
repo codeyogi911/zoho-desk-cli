@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// zoho-desk-cli — Hand-crafted stencil for the clify scaffolder.
+// zoho-desk-cli — thin dispatcher over the Zoho Desk REST API v1.
 //
-// The entry is intentionally thin. Resource definitions live under commands/,
-// shared HTTP and auth machinery under lib/. The scaffolder copies this whole
-// tree, mechanically renames `zoho-desk` → `<api>`, and an LLM substitutes the
-// resource registry to match the target API.
+// Resource definitions live under commands/, shared HTTP and auth machinery
+// under lib/. The bin file imports each resource, builds a single REGISTRY,
+// dispatches `<resource> <action> [flags]`, and handles --all (offset
+// pagination), --json, --dry-run, --verbose, --show-secrets.
 import { parseArgs } from "node:util";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -17,9 +17,20 @@ import { apiRequest, paginate } from "../lib/api.mjs";
 import { showRootHelp, showResourceHelp, showActionHelp } from "../lib/help.mjs";
 import { pickQueryFlags, stripQueryFlags, pickBrokenFilters, clientFilter } from "../lib/quirks.mjs";
 
-import items from "../commands/items.mjs";
-import itemVariants from "../commands/item-variants.mjs";
-import orders from "../commands/orders.mjs";
+import tickets from "../commands/tickets.mjs";
+import ticketComments from "../commands/ticket-comments.mjs";
+import ticketThreads from "../commands/ticket-threads.mjs";
+import ticketAttachments from "../commands/ticket-attachments.mjs";
+import ticketTags from "../commands/ticket-tags.mjs";
+import ticketTimeEntries from "../commands/ticket-time-entries.mjs";
+import contacts from "../commands/contacts.mjs";
+import accounts from "../commands/accounts.mjs";
+import agents from "../commands/agents.mjs";
+import departments from "../commands/departments.mjs";
+import organizations from "../commands/organizations.mjs";
+import articles from "../commands/articles.mjs";
+import products from "../commands/products.mjs";
+import search from "../commands/search.mjs";
 import { loginFlags, runLogin } from "../commands/login.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -30,9 +41,10 @@ loadEnv(REPO_ROOT);
 const pkg = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
 const VERSION = pkg.version;
 
-// Resource registry. Each command file default-exports
-// { name, actions, buildPayload? }. The bin assembles the lookup table here.
-const COMMANDS = [items, itemVariants, orders];
+const COMMANDS = [
+  tickets, ticketComments, ticketThreads, ticketAttachments, ticketTags, ticketTimeEntries,
+  contacts, accounts, agents, departments, organizations, articles, products, search,
+];
 const REGISTRY = Object.fromEntries(COMMANDS.map((c) => [c.name, c.actions]));
 const PAYLOAD_BUILDERS = Object.fromEntries(COMMANDS.map((c) => [c.name, c.buildPayload || (() => ({}))]));
 
@@ -47,14 +59,6 @@ function interpolatePath(template, values) {
   return path;
 }
 
-// Action defs may opt into two upstream-API-quirk handlers (see lib/quirks.mjs):
-//   queryFlags: ["foreignId"]         — routed onto the URL query, not body.
-//                                       For "convert-from-X" creates whose FK
-//                                       is a query parameter (Zoho example:
-//                                       POST /creditnotes ?invoice_id=).
-//   brokenListFilters: ["customerId"] — list filters the upstream API silently
-//                                       ignores. Runtime drops, full-list,
-//                                       client-side filter, stderr note.
 async function runResourceAction(resourceArg, actionArg, remaining, global, rest) {
   const def = REGISTRY[resourceArg][actionArg];
 
@@ -86,8 +90,6 @@ async function runResourceAction(resourceArg, actionArg, remaining, global, rest
     }
   }
 
-  // Detect upstream-broken list filters: drop from the wire, full-list pull,
-  // client-side filter, and stderr note so the user knows what happened.
   const brokenFilters = actionArg === "list" ? pickBrokenFilters(parsed.values, def) : {};
   const hasBrokenFilters = Object.keys(brokenFilters).length > 0;
   if (hasBrokenFilters) {
@@ -99,14 +101,18 @@ async function runResourceAction(resourceArg, actionArg, remaining, global, rest
     }
   }
 
-  // Cursor pagination via --all on list-like actions, or implicitly when a
-  // broken filter forces the full-list fallback.
+  // Offset pagination — Zoho Desk uses ?from=&limit=. Walk by incrementing
+  // `from` by `limit` until a short page is returned.
   if ((global.all || hasBrokenFilters) && actionArg === "list") {
     const collected = [];
     const query = {};
-    if (parsed.values.cursor) query.cursor = parsed.values.cursor;
-    if (parsed.values.limit) query.limit = parsed.values.limit;
-    if (parsed.values.status) query.status = parsed.values.status;
+    for (const [k, v] of Object.entries(parsed.values)) {
+      if (v === undefined) continue;
+      if (k === "id" || k === "body") continue;
+      query[k] = v;
+    }
+    if (!query.limit) query.limit = "100";
+    if (!query.from) query.from = "0";
     for await (const item of paginate({ method: def.method, path, query, version: VERSION, dryRun: !!global.dry_run, verbose: !!global.verbose, showSecrets: !!global.show_secrets })) {
       collected.push(item);
     }
@@ -115,8 +121,6 @@ async function runResourceAction(resourceArg, actionArg, remaining, global, rest
     return;
   }
 
-  // Build query for list-like actions (non-paginating path) and for any
-  // declared queryFlags on non-GET actions (e.g. convert-from-X creates).
   let query;
   if (def.method === "GET" && actionArg !== "get") {
     query = {};
@@ -153,12 +157,11 @@ async function main() {
   const positional = rest.filter((a) => a !== "--help" && a !== "-h");
   if (positional.length === 0) { process.stdout.write(showRootHelp(VERSION, REGISTRY)); return; }
 
-  // Login is dispatched ahead of resource lookup.
   if (positional[0] === "login") {
     if (hasHelp(rest)) {
       let out = `zoho-desk-cli login\n\nFlags:\n`;
       for (const [name, spec] of Object.entries(loginFlags)) {
-        out += `  --${name.padEnd(10)} ${spec.type.padEnd(8)} ${spec.description}\n`;
+        out += `  --${name.padEnd(16)} ${spec.type.padEnd(8)} ${spec.description}\n`;
       }
       process.stdout.write(out);
       return;
