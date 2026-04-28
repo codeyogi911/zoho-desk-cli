@@ -16,6 +16,8 @@ export const loginFlags = {
   "refresh-token": { type: "string", description: "OAuth refresh token (oauth-refresh scheme)" },
   "client-id": { type: "string", description: "OAuth client id (oauth-refresh scheme)" },
   "client-secret": { type: "string", description: "OAuth client secret (oauth-refresh scheme)" },
+  dc: { type: "string", description: "Datacenter — com | eu | in | com.au | jp | ca | com.cn | sa (persisted; env ZOHO_DESK_DC overrides)" },
+  "org-id": { type: "string", description: "Zoho Desk org id (persisted; env ZOHO_DESK_ORG_ID overrides)" },
   status: { type: "boolean", description: "Show current auth source without changing it" },
 };
 
@@ -51,6 +53,10 @@ export async function runLogin(values, jsonRequested) {
       // Drop any stale cached access token; it'll be minted on next request.
       accessToken: undefined,
       expiresAt: undefined,
+      // Persist dc/orgId from flags or env so the CLI works from any cwd
+      // afterwards. Either source is fine — flags win, then env, then prior.
+      dc: values.dc || process.env.ZOHO_DESK_DC || stored.dc || null,
+      orgId: values["org-id"] || process.env.ZOHO_DESK_ORG_ID || stored.orgId || null,
       savedAt: new Date().toISOString(),
     });
     output({ ok: true, mode: "oauth-refresh", path: credentialsPath() }, jsonRequested);

@@ -70,9 +70,18 @@ test("required flag missing → validation_error (no crash)", async () => {
 });
 
 test("auth missing → auth_missing", async () => {
-  const r = await runJson(["tickets", "list"]);
-  assert.equal(r.exitCode, 1);
-  assert.equal(r.errJson.code, "auth_missing");
+  // Redirect the credential store to an empty tmp dir so a real
+  // ~/.config/zoho-desk-cli/credentials.json on the dev box doesn't satisfy
+  // the lookup and turn this test green for the wrong reason.
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const tmp = mkdtempSync(join(tmpdir(), "zoho-desk-cli-smoke-"));
+  try {
+    const r = await runJson(["tickets", "list"], { env: { __ZOHO_DESK_DEV_CONFIG_DIR: tmp } });
+    assert.equal(r.exitCode, 1);
+    assert.equal(r.errJson.code, "auth_missing");
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
 });
 
 test("--dry-run does not make network requests", async () => {
