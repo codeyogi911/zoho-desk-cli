@@ -59,6 +59,12 @@ function interpolatePath(template, values) {
   return path;
 }
 
+function pathParamNames(template) {
+  const names = new Set();
+  for (const m of template.matchAll(/:([a-zA-Z_]+)/g)) names.add(m[1]);
+  return names;
+}
+
 async function runResourceAction(resourceArg, actionArg, remaining, global, rest) {
   const def = REGISTRY[resourceArg][actionArg];
 
@@ -78,6 +84,7 @@ async function runResourceAction(resourceArg, actionArg, remaining, global, rest
   if (missing.length) errorOut("validation_error", `Missing required flag(s): ${missing.map((m) => `--${m}`).join(", ")}`);
 
   const path = interpolatePath(def.path, parsed.values);
+  const pathParams = pathParamNames(def.path);
   const buildPayload = PAYLOAD_BUILDERS[resourceArg];
 
   let body;
@@ -109,6 +116,7 @@ async function runResourceAction(resourceArg, actionArg, remaining, global, rest
     for (const [k, v] of Object.entries(parsed.values)) {
       if (v === undefined) continue;
       if (k === "id" || k === "body") continue;
+      if (pathParams.has(k)) continue;
       query[k] = v;
     }
     if (!query.limit) query.limit = "100";
@@ -125,7 +133,9 @@ async function runResourceAction(resourceArg, actionArg, remaining, global, rest
   if (def.method === "GET" && actionArg !== "get") {
     query = {};
     for (const [k, v] of Object.entries(parsed.values)) {
-      if (v !== undefined && k !== "id") query[k] = v;
+      if (v === undefined || k === "id") continue;
+      if (pathParams.has(k)) continue;
+      query[k] = v;
     }
   } else {
     query = pickQueryFlags(parsed.values, def);

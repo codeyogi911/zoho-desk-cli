@@ -122,6 +122,29 @@ test("ticket-comments list interpolates parent ticketId", async () => {
   });
 });
 
+test("ticket-threads list does not double-send ticketId in query (issue #4)", async () => {
+  await withMock({
+    "GET /tickets/:ticketId/threads": (_req, params) => ({ status: 200, body: { data: [{ id: "t1", parent: params.ticketId }] } }),
+  }, async (server) => {
+    const r = await runJson(["ticket-threads", "list", "--ticketId", "100", "--limit", "5"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+    assert.equal(r.exitCode, 0, r.stderr);
+    assert.equal(server.requests[0].path, "/tickets/100/threads");
+    assert.equal(server.requests[0].query.ticketId, undefined);
+    assert.equal(server.requests[0].query.limit, "5");
+  });
+});
+
+test("ticket-threads latest does not double-send ticketId in query (issue #4)", async () => {
+  await withMock({
+    "GET /tickets/:ticketId/latestThread": (_req, params) => ({ status: 200, body: { id: "t1", parent: params.ticketId } }),
+  }, async (server) => {
+    const r = await runJson(["ticket-threads", "latest", "--ticketId", "100"], { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } });
+    assert.equal(r.exitCode, 0, r.stderr);
+    assert.equal(server.requests[0].path, "/tickets/100/latestThread");
+    assert.equal(server.requests[0].query.ticketId, undefined);
+  });
+});
+
 test("ticket-comments create sends content + contentType in body, no ticketId", async () => {
   await withMock({
     "POST /tickets/:ticketId/comments": (req, params) => ({ status: 201, body: { id: "c2", ...req.body, parent: params.ticketId }}),
