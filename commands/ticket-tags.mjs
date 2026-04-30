@@ -19,6 +19,14 @@ export default {
         searchStr: { type: "string", description: "Filter by partial name match" },
       },
     },
+    list: {
+      method: "GET",
+      path: "/tickets/:id/tags",
+      description: "List tag names attached to a ticket. India-DC quirk: GET on this path works even though POST/DELETE return 405 (see knowledge/india-dc-tag-endpoints.md).",
+      flags: {
+        id: { type: "string", required: true, description: "Ticket id" },
+      },
+    },
     associate: {
       method: "POST",
       path: "/tickets/:id/associateTag",
