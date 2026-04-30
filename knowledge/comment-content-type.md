@@ -37,4 +37,4 @@ If you want bold, links, lists, or paragraph spacing, use the default `html` con
 
 ## Source
 
-Surfaced during the Fix Coffee `package-ticket` skill build — internal handoff comments were rendering as walls of text. Adding `contentType=plainText` fixed it.
+Surfaced while building a ticket-packaging workflow — internal handoff comments were rendering as walls of text. Adding `contentType=plainText` fixed it.

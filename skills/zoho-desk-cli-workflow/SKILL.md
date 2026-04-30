@@ -80,7 +80,7 @@ zoho-desk-cli tickets list --status Open --include contacts,assignee --limit 50 
 
 ```
 zoho-desk-cli ticket-threads create-reply --ticketId 123456789 \
-  --fromEmailAddress "support@fixcoffee.in" \
+  --fromEmailAddress "support@example.com" \
   --to "customer@example.com" \
   --content "<p>Thanks — we've issued the refund.</p>"
 ```

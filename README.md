@@ -116,7 +116,7 @@ zoho-desk-cli ticket-comments create --ticketId 12345 \
 zoho-desk-cli ticket-tags associate --id 12345 --tags "Refund,B2B"
 zoho-desk-cli ticket-attachments upload --ticketId 12345 --file ./packing-slip.pdf
 zoho-desk-cli ticket-threads create-reply --ticketId 12345 \
-  --fromEmailAddress "support@fixcoffee.in" \
+  --fromEmailAddress "support@example.com" \
   --to "customer@example.com" \
   --content "<p>Thanks — we've shipped.</p>"
 ```

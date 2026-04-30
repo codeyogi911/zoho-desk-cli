@@ -25,7 +25,7 @@ Refresh tokens are scope-locked at generation time. Scopes are NOT additive to a
 
 ## Recommended bootstrap scope set
 
-For Fix Coffee's full daily-support workflow:
+For a typical full-coverage support workflow (read tickets, reply via threads, manage contacts + tags, search, manage articles):
 
 ```
 Desk.tickets.ALL Desk.contacts.ALL Desk.basic.ALL Desk.search.READ Desk.settings.ALL Desk.articles.ALL
