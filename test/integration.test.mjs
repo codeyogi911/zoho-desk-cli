@@ -150,12 +150,29 @@ test("ticket-comments create sends content + contentType in body, no ticketId", 
     "POST /tickets/:ticketId/comments": (req, params) => ({ status: 201, body: { id: "c2", ...req.body, parent: params.ticketId }}),
   }, async (server) => {
     const r = await runJson(
-      ["ticket-comments", "create", "--ticketId", "100", "--content", "note", "--contentType", "plainText", "--visibility", "internal"],
+      ["ticket-comments", "create", "--ticketId", "100", "--content", "note", "--contentType", "plainText", "--isPublic", "false"],
       { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } }
     );
     assert.equal(r.exitCode, 0, r.stderr);
-    assert.deepEqual(server.requests[0].body, { content: "note", contentType: "plainText", visibility: "internal" });
+    // isPublic must be a real JSON boolean — Desk's addCommentInput sets
+    // additionalProperties:false, so the old `visibility` string was rejected
+    // outright with 422. See knowledge/comment-ispublic-not-visibility.md.
+    assert.deepEqual(server.requests[0].body, { content: "note", contentType: "plainText", isPublic: false });
     assert.equal(server.requests[0].path, "/tickets/100/comments");
+  });
+});
+
+test("ticket-comments create coerces --isPublic true to a boolean, not a string", async () => {
+  await withMock({
+    "POST /tickets/:ticketId/comments": (req) => ({ status: 201, body: { id: "c3", ...req.body }}),
+  }, async (server) => {
+    const r = await runJson(
+      ["ticket-comments", "create", "--ticketId", "100", "--content", "public reply", "--isPublic", "true"],
+      { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } }
+    );
+    assert.equal(r.exitCode, 0, r.stderr);
+    assert.equal(server.requests[0].body.isPublic, true);
+    assert.equal(typeof server.requests[0].body.isPublic, "boolean");
   });
 });
 

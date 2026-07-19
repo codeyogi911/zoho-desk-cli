@@ -12,8 +12,9 @@ export default {
     "list-organization-tags": {
       method: "GET",
       path: "/ticketTags",
-      description: "List all ticket tags configured for the organization.",
+      description: "List the tags defined for a department. An empty result means the vocabulary is empty — `associate` will then silently link nothing (see knowledge/tag-vocabulary-must-exist.md).",
       flags: {
+        departmentId: { type: "string", required: true, description: "Department id — required by the API; omitting it returns 422" },
         from: { type: "string", description: "Offset" },
         limit: { type: "string", description: "Page size" },
         searchStr: { type: "string", description: "Filter by partial name match" },

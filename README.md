@@ -112,7 +112,8 @@ zoho-desk-cli tickets list --status Open --limit 25
 zoho-desk-cli tickets list --all --json | jq 'length'
 zoho-desk-cli tickets get --id 12345 --include contacts,assignee,team
 zoho-desk-cli ticket-comments create --ticketId 12345 \
-  --content "Internal note: parts ordered." --visibility internal --contentType plainText
+  --content "Internal note: parts ordered." --isPublic false --contentType plainText
+zoho-desk-cli ticket-tags list-organization-tags --departmentId 67890   # empty => associate is a no-op
 zoho-desk-cli ticket-tags associate --id 12345 --tags "Refund,B2B"
 zoho-desk-cli ticket-attachments upload --ticketId 12345 --file ./packing-slip.pdf
 zoho-desk-cli ticket-threads create-reply --ticketId 12345 \

@@ -1,14 +1,19 @@
-// Comments on a ticket. Internal notes (visibility=internal) or public
-// (visibility=public). Always plain or html via contentType.
+// Comments on a ticket. Private internal notes (isPublic=false) or
+// customer-visible ones (isPublic=true). Always plain or html via contentType.
 //
 // Important: Zoho Desk's default `contentType` is `html`, which collapses
 // newlines into a single visible blob. Pass `contentType=plainText` for
 // a normal multi-line note.
+//
+// The visibility field is `isPublic` (boolean), NOT `visibility` (string).
+// `addCommentInput` sets `additionalProperties: false`, so any unknown key is
+// rejected outright with 422 "An extra parameter 'x' is found" — see
+// knowledge/comment-ispublic-not-visibility.md.
 const BODY_FLAGS = {
   body: { type: "string", description: "Raw JSON body (overrides individual flags)" },
   content: { type: "string", description: "Comment text" },
   contentType: { type: "string", description: "html (default) | plainText" },
-  visibility: { type: "string", description: "public | internal" },
+  isPublic: { type: "string", description: "true | false — false is a private internal note (default on Desk's side is false)" },
 };
 
 export default {
@@ -67,6 +72,8 @@ export default {
     for (const [k, v] of Object.entries(values)) {
       if (v === undefined) continue;
       if (k === "ticketId" || k === "id" || k === "body" || k === "from" || k === "limit" || k === "sortBy" || k === "include") continue;
+      // Desk wants a real JSON boolean here, not the string "false".
+      if (k === "isPublic") { out.isPublic = v === "true"; continue; }
       out[k] = v;
     }
     return out;
