@@ -176,6 +176,41 @@ test("ticket-comments create coerces --isPublic true to a boolean, not a string"
   });
 });
 
+test("ticket-threads to/cc/bcc are sent as comma-separated strings, not arrays", async () => {
+  await withMock({
+    "POST /tickets/:ticketId/draftReply": (req) => ({ status: 200, body: { id: "d1", status: "DRAFT", ...req.body }}),
+  }, async (server) => {
+    const r = await runJson(
+      ["ticket-threads", "create-draft", "--ticketId", "100", "--content", "hi",
+       "--fromEmailAddress", "support@example.com", "--to", "a@x.com, b@y.com"],
+      { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } }
+    );
+    assert.equal(r.exitCode, 0, r.stderr);
+    // The OAS types `to` as a string with a comma-separated pattern. An array
+    // gets a 422 naming /to. See knowledge/reply-recipients-are-strings.md.
+    assert.equal(server.requests[0].body.to, "a@x.com,b@y.com");
+    assert.equal(typeof server.requests[0].body.to, "string");
+  });
+});
+
+test("ticket-threads update-draft PATCHes /draftReply/:id", async () => {
+  await withMock({
+    "PATCH /tickets/:ticketId/draftReply/:id": (req, params) => ({
+      status: 200, body: { id: params.id, status: "DRAFT", ...req.body },
+    }),
+  }, async (server) => {
+    const r = await runJson(
+      ["ticket-threads", "update-draft", "--ticketId", "100", "--id", "d1",
+       "--content", "revised", "--fromEmailAddress", "support@example.com"],
+      { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } }
+    );
+    assert.equal(r.exitCode, 0, r.stderr);
+    assert.equal(server.requests[0].method, "PATCH");
+    assert.equal(server.requests[0].path, "/tickets/100/draftReply/d1");
+    assert.equal(server.requests[0].body.content, "revised");
+  });
+});
+
 // ---------- ticket-tags sub-resource ----------
 
 test("ticket-tags associate posts {tags:[...]} to /associateTag", async () => {

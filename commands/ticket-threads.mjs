@@ -62,14 +62,28 @@ export default {
       description: "Save a draft reply (no send).",
       flags: { ticketId: { type: "string", required: true, description: "Ticket id" }, ...REPLY_FLAGS },
     },
+    "update-draft": {
+      method: "PATCH",
+      path: "/tickets/:ticketId/draftReply/:id",
+      description: "Update an existing draft reply in place (no send). Use this instead of deleting and recreating a draft.",
+      flags: {
+        ticketId: { type: "string", required: true, description: "Ticket id" },
+        id: { type: "string", required: true, description: "Draft thread id" },
+        ...REPLY_FLAGS,
+      },
+    },
   },
   buildPayload(values) {
     const out = {};
     for (const [k, v] of Object.entries(values)) {
       if (v === undefined) continue;
       if (k === "ticketId" || k === "id" || k === "body" || k === "from" || k === "limit" || k === "include") continue;
+      // to/cc/bcc are COMMA-SEPARATED STRINGS, not arrays. The OAS types `to` as
+      // ["string","null"] with a comma-separated pattern; sending an array gets
+      // "The value passed for field '/to' does not match the allowed values."
+      // See knowledge/reply-recipients-are-strings.md.
       if (k === "to" || k === "cc" || k === "bcc") {
-        out[k] = String(v).split(",").map((s) => s.trim()).filter(Boolean);
+        out[k] = String(v).split(",").map((s) => s.trim()).filter(Boolean).join(",");
       } else {
         out[k] = v;
       }
