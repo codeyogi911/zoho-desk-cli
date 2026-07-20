@@ -12,7 +12,7 @@ export default {
     "list-organization-tags": {
       method: "GET",
       path: "/ticketTags",
-      description: "List the tags defined for a department. An empty result means the vocabulary is empty — `associate` will then silently link nothing (see knowledge/tag-vocabulary-must-exist.md).",
+      description: "List the tags defined for a department. Returns {\"data\":[...]} — ticket-level tag calls return {\"tags\":[...]} instead (see knowledge/tag-vocabulary-must-exist.md).",
       flags: {
         departmentId: { type: "string", required: true, description: "Department id — required by the API; omitting it returns 422" },
         from: { type: "string", description: "Offset" },
@@ -23,7 +23,7 @@ export default {
     list: {
       method: "GET",
       path: "/tickets/:id/tags",
-      description: "List tag names attached to a ticket. India-DC quirk: GET on this path works even though POST/DELETE return 405 (see knowledge/india-dc-tag-endpoints.md).",
+      description: "List tag names attached to a ticket. Response envelope is {\"tags\":[...]}, NOT {\"data\":[...]} — reading the wrong key silently yields [] for every ticket. India-DC quirk: GET works here even though POST/DELETE return 405 (see knowledge/india-dc-tag-endpoints.md).",
       flags: {
         id: { type: "string", required: true, description: "Ticket id" },
       },
