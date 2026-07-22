@@ -3,6 +3,8 @@
 // Status-change endpoints (markAsRead/Unread/Spam, closeMany) are exposed
 // as their own actions. Sub-resources (comments, threads, attachments,
 // time-entries, tags) live in their own command files.
+import { errorOut } from "../lib/output.mjs";
+
 const LIST_FLAGS = {
   from: { type: "string", description: "Offset (default 0)" },
   limit: { type: "string", description: "Page size (default 100, max 100)" },
@@ -29,6 +31,14 @@ const BODY_FLAGS = {
   assigneeId: { type: "string", description: "Assignee id" },
   email: { type: "string", description: "Contact email (used when no contactId is set)" },
   phone: { type: "string", description: "Contact phone" },
+  cf: {
+    type: "string",
+    description:
+      "Custom fields as a JSON object, e.g. '{\"cf_ai_intent\":\"refund\"}'. Sent under the " +
+      "top-level key \"cf\" — NOT \"customFields\" (Ticket is a documented exception to the " +
+      "customFields convention used by most other Desk resources). See " +
+      "knowledge/ticket-custom-fields-key.md.",
+  },
 };
 
 export default {
@@ -128,12 +138,16 @@ export default {
     const out = {};
     const skipKeys = new Set([
       "id", "body", "from", "limit", "include", "sortBy", "viewId",
-      "ids", "isSpam", "contactSpam",
+      "ids", "isSpam", "contactSpam", "cf",
     ]);
     for (const [k, v] of Object.entries(values)) {
       if (v === undefined) continue;
       if (skipKeys.has(k)) continue;
       out[k] = v;
+    }
+    if (values.cf !== undefined) {
+      try { out.cf = JSON.parse(values.cf); }
+      catch { errorOut("validation_error", "--cf must be valid JSON"); }
     }
     if (values.contactId === undefined && (values.email || values.phone)) {
       out.contact = {};

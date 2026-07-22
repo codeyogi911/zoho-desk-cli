@@ -90,6 +90,33 @@ test("tickets update sends PATCH with body", async () => {
   });
 });
 
+test("tickets update --cf places custom fields under the top-level 'cf' key, not 'customFields'", async () => {
+  await withMock({
+    "PATCH /tickets/:id": (req, params) => ({ status: 200, body: { id: params.id, ...req.body } }),
+  }, async (server) => {
+    const r = await runJson(
+      ["tickets", "update", "--id", "7", "--cf", '{"cf_ai_intent":"refund-confirmation"}'],
+      { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } }
+    );
+    assert.equal(r.exitCode, 0, r.stderr);
+    assert.deepEqual(server.requests[0].body, { cf: { cf_ai_intent: "refund-confirmation" } });
+    assert.equal(server.requests[0].body.customFields, undefined);
+  });
+});
+
+test("tickets update --cf with invalid JSON errors instead of silently dropping the field", async () => {
+  await withMock({
+    "PATCH /tickets/:id": (req, params) => ({ status: 200, body: { id: params.id, ...req.body } }),
+  }, async (server) => {
+    const r = await runJson(
+      ["tickets", "update", "--id", "7", "--cf", "{not valid json"],
+      { env: { ...ENV, ZOHO_DESK_BASE_URL: server.url } }
+    );
+    assert.equal(r.exitCode, 1);
+    assert.equal(server.requests.length, 0, "must fail before sending the request");
+  });
+});
+
 test("tickets mark-read POSTs to /tickets/:id/markAsRead", async () => {
   await withMock({
     "POST /tickets/:id/markAsRead": (_req, params) => ({ status: 200, body: { id: params.id, isRead: true } }),
